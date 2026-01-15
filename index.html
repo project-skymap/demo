@@ -7,16 +7,51 @@
     <style>
         body { margin: 0; overflow: hidden; background-color: #000; font-family: sans-serif; }
         canvas { display: block; }
+        #ui {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(10, 15, 20, 0.9);
+            color: #ccc;
+            padding: 15px;
+            border-radius: 8px;
+            pointer-events: auto;
+            user-select: none;
+            font-size: 14px;
+            border: 1px solid #333;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            width: 220px;
+        }
+        .header {
+            font-weight: bold;
+            color: #fff;
+            margin-bottom: 10px;
+            border-bottom: 1px solid #444;
+            padding-bottom: 5px;
+        }
+        .control-group { margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; }
+        label { cursor: pointer; }
+        input[type="checkbox"] { cursor: pointer; }
+        .status { color: #4fa; font-size: 11px; margin-top: 5px; }
     </style>
 </head>
 <body>
-<script type="importmap">
-    {
-        "imports": {
-            "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+    <div id="ui">
+        <div class="header">Skymap Planetarium Demo</div>
+        <div class="control-group">
+            <span>FOV</span>
+            <span id="fov-display">60°</span>
+        </div>
+        <div id="blend-status" class="status">Mode: Perspective</div>
+    </div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+            }
         }
-    }
-</script>
+    </script>
 
 <script type="module">
     import * as THREE from 'three';
@@ -93,13 +128,15 @@
             }
         `;
 
-    let scene, camera, renderer;
-    let starsPoints, constellationLines, ground, atmosphere;
-    let starData = [];
-    let currentFov = CONFIG.defaultFov;
-    const state = { isDragging: false, lastMouseX: 0, lastMouseY: 0, velocityX: 0, velocityY: 0, lat: 0.75, lon: 0, targetLat: 0, targetLon: 0 };
-    const mouseNDC = new THREE.Vector2();
-    let isMouseInWindow = false;
+        let scene, camera, renderer;
+        let starsPoints, constellationLines, ground, atmosphere;
+        let starData = [];
+        let currentFov = CONFIG.defaultFov;
+        const state = { isDragging: false, lastMouseX: 0, lastMouseY: 0, velocityX: 0, velocityY: 0, lat: 0.75, lon: 0, targetLat: 0, targetLon: 0 };
+        const uiFov = document.getElementById('fov-display');
+        const uiStatus = document.getElementById('blend-status');
+        const mouseNDC = new THREE.Vector2();
+        let isMouseInWindow = false;
 
     init();
     animate();
@@ -125,10 +162,6 @@
         document.addEventListener('mouseenter', () => { isMouseInWindow = true; });
         document.addEventListener('mouseleave', () => { isMouseInWindow = false; });
         document.addEventListener('wheel', onWheel, { passive: false });
-        setupToggle('toggle-stars', starsPoints);
-        setupToggle('toggle-constellations', constellationLines);
-        setupToggle('toggle-ground', ground);
-        setupToggle('toggle-atmosphere', atmosphere);
         updateUniforms();
     }
 
@@ -139,21 +172,25 @@
         return t * t * (3.0 - 2.0 * t);
     }
 
-    function updateUniforms() {
-        let blend = getBlendFactor(currentFov);
-        globalUniforms.uBlend.value = blend;
-        const fovRad = currentFov * Math.PI / 180.0;
-        const scaleLinear = 1.0 / Math.tan(fovRad / 2.0);
-        const scaleStereo = 1.0 / (2.0 * Math.tan(fovRad / 4.0));
-        globalUniforms.uScale.value = mix(scaleLinear, scaleStereo, blend);
-        globalUniforms.uAspect.value = window.innerWidth / window.innerHeight;
-    }
+        function updateUniforms() {
+            let blend = getBlendFactor(currentFov);
+            if (blend <= 0.0) { uiStatus.innerText = "Mode: Perspective"; uiStatus.style.color = "#4fa"; }
+            else if (blend >= 1.0) { uiStatus.innerText = "Mode: Fisheye"; uiStatus.style.color = "#f4a"; }
+            else { uiStatus.innerText = "Mode: Blending..."; uiStatus.style.color = "#ff4"; }
+            globalUniforms.uBlend.value = blend;
+            const fovRad = currentFov * Math.PI / 180.0;
+            const scaleLinear = 1.0 / Math.tan(fovRad / 2.0);
+            const scaleStereo = 1.0 / (2.0 * Math.tan(fovRad / 4.0));
+            globalUniforms.uScale.value = mix(scaleLinear, scaleStereo, blend);
+            globalUniforms.uAspect.value = window.innerWidth / window.innerHeight;
+            uiFov.innerText = Math.round(currentFov) + '°';
+        }
 
-    function mix(a, b, t) { return a * (1 - t) + b * t; }
-    function smoothstep(min, max, value) {
-        var x = Math.max(0, Math.min(1, (value - min) / (max - min)));
-        return x * x * (3 - 2 * x);
-    }
+        function mix(a, b, t) { return a * (1 - t) + b * t; }
+        function smoothstep(min, max, value) {
+            var x = Math.max(0, Math.min(1, (value - min) / (max - min)));
+            return x * x * (3 - 2 * x);
+        }
 
     function setupToggle(id, object) {
         const el = document.getElementById(id);
